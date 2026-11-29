@@ -1,4 +1,4 @@
-"""Train SLAM on the local LAMOST B-star sample and estimate stellar labels."""
+"""Train SLAM on the local labeled LAMOST sample and estimate stellar labels."""
 
 import argparse
 from pathlib import Path
@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from astropy.io import fits
 from scipy.ndimage import median_filter
-from sklearn.model_selection import GroupShuffleSplit
+from sklearn.model_selection import GroupShuffleSplit, train_test_split
 
 from slam.slam import Slam
 
@@ -74,8 +74,18 @@ def train(data_dir, model_path, overwrite):
 
     wave = np.arange(3900.0, 6801.0, 2.0)
     flux, ivar = read_spectra((data_dir / name for name in catalog["filename"]), wave)
-    split = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
-    train_rows, test_rows = next(split.split(flux, groups=catalog["star_id"]))
+    if "spectral_group" in catalog:
+        stars = catalog[["star_id", "spectral_group"]].drop_duplicates()
+        if stars["star_id"].duplicated().any():
+            raise ValueError("A star_id must have a single spectral_group.")
+        train_stars, test_stars = train_test_split(
+            stars, test_size=0.2, random_state=42, stratify=stars["spectral_group"]
+        )
+        train_rows = np.flatnonzero(catalog["star_id"].isin(train_stars["star_id"]))
+        test_rows = np.flatnonzero(catalog["star_id"].isin(test_stars["star_id"]))
+    else:
+        split = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
+        train_rows, test_rows = next(split.split(flux, groups=catalog["star_id"]))
     model = Slam(wave, flux[train_rows], ivar[train_rows], labels[train_rows])
     model.train_pixels(method="simple", C=2.0, epsilon=0.1, gamma=1.0,
                        cv=1, n_jobs=1, verbose=0)
@@ -92,14 +102,24 @@ def train(data_dir, model_path, overwrite):
     print(f"Training spectra: {len(train_rows)} | Held-out spectra: {len(test_rows)}")
     print(f"Held-out normalized flux RMSE: {flux_rmse:.4f}")
     print(f"Held-out label MAE: Teff {teff_mae:,.0f} K | log g {logg_mae:.3f} dex")
+    if "spectral_group" in catalog:
+        held_out = catalog.iloc[test_rows][["filename", "star_id", "spectral_group", *LABELS]].copy()
+        held_out[["estimated_teff_K", "estimated_logg"]] = estimated
+        for group, rows in held_out.groupby("spectral_group"):
+            teff_error = (rows["estimated_teff_K"] - rows["teff_K"]).abs().mean()
+            logg_error = (rows["estimated_logg"] - rows["logg"]).abs().mean()
+            print(f"{group} holdout ({len(rows)}): Teff MAE {teff_error:,.0f} K | "
+                  f"log g MAE {logg_error:.3f} dex")
+        held_out.to_csv(model_path.with_suffix(".holdout.csv"), index=False)
+
     model.save_dump(model_path, overwrite=overwrite, compress=3)
     print(f"Saved model to {model_path.resolve()}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", type=Path, default=PROJECT_ROOT / "data" / "Spectra")
-    parser.add_argument("--model", type=Path, default=PROJECT_ROOT / "b_star_slam.joblib")
+    parser.add_argument("--data-dir", type=Path, default=PROJECT_ROOT / "data" / "OB_Spectra")
+    parser.add_argument("--model", type=Path, default=PROJECT_ROOT / "ob_star_slam.joblib")
     parser.add_argument("--overwrite", action="store_true", help="replace the saved model")
     parser.add_argument("--predict", type=Path, nargs="+", metavar="FITS",
                         help="load the model and estimate labels for these LAMOST FITS files")

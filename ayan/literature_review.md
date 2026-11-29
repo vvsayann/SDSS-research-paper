@@ -584,8 +584,8 @@ However, it is not a general automatic separation criterion for all Be stars to 
 
 -----------------------
 
-## 10-5-2026 T18:46
-**Read Gray & Corbally (2014, AJ 147, 80)** (MKCLASS automated classification)  
+## 5-11-2026 T18:46
+**Read Gray & Corbally (2014, AJ 147, 80)**  
 https://www.appstate.edu/~grayro/mkclass/mkclass.pdf  
 The authors developed MKCLASS to automate classification by comparing stellar spectra directly with MK standards. It estimates a rough type and then refines the subtype and luminosity class, checking for spectral peculiarities.
 
@@ -608,7 +608,7 @@ The inability to confidently establish reliable O-star subtypes, particularly wi
 The output of we would have to inspect the diagnostic lines and compare a subset of them with independently reviewed classifications before using the output as reference labels.
 -----------------------
 
-## 11-5-2026 T15:46
+## 5-11-2026 T15:46
 **Read arXiv:astro-ph/0506705**   
 https://arxiv.org/pdf/astro-ph/0506705  
 The authors obtained H- and K-band spectra of 37 optically visible O3–B3 stars, covering most luminosity classes at R ~ 8000–12000.
@@ -662,3 +662,31 @@ Sparse visits can miss binaries with small velocity shifts or poorly sampled orb
 
 
 
+## 13-11-2026 T10:58
+**Read arXiv:astro-ph/9702237**   
+https://arxiv.org/pdf/astro-ph/9702237  
+Blum et al. used near-infrared H-band spectra (R ~ 570) of nine stars with optical classifications to test whether hydrogen and helium absorption could recover their OB subtypes.
+The method uses spectra from 1.5 to 1.8 μm and was designed for stars obscured by dust at optical wavelengths.
+
+| Feature / method             | Purpose                                               |
+|------------------------------|-------------------------------------------------------|
+| He I at 1.7002 μm            | Track absorption strongest near late O and early B    |
+| Hydrogen Brackett absorption | Help distinguish early O from later B types           |
+| Brackett line widths         | Compare B dwarfs and supergiants                      |
+| Gaussian line fits           | Measure absorption equivalent widths                  |
+
+The authors normalized each spectrum with a low-order continuum fit and plotted the He I equivalent width against optical subtype.
+He I weakened on both sides of its peak, while Brackett absorption was weak or absent in the earliest O stars and stronger in later B stars.
+That matters because a weak He I line alone can fit either end of the sequence, so the Brackett lines help tell them apart.
+
+**Key-results:** Combining the two diagnostics suggested a precision of roughly two subtypes over O4–B7 in the initial sample.
+The B supergiants had narrower Brackett profiles than the B dwarfs, and their absorption remained visible to higher series members.
+For Br11–Br15, the two B dwarfs had line widths (FWHM) of about 60 Å, while the widest of these lines in the B supergiants was 44 Å.
+Br19 was visible in the supergiants, while the dwarf spectra reached Br15 or Br16.
+For our APOGEE work, this supports checking Brackett line strengths alongside line widths and accounting for luminosity class when comparing subtypes.
+
+**Drawbacks:** The nine-star sample gives only a preliminary precision estimate and sparse coverage of subtype and luminosity class.
+At this resolution, He II detections were tentative because of nearby Brackett absorption and telluric features.
+The He I 1.7002 μm line is outside APOGEE's wavelength coverage, so applying the approach there would require a different helium diagnostic.
+
+-----------------------

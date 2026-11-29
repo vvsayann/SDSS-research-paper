@@ -180,3 +180,14 @@ $$
 basically it eventually picks up how a synthetic spectra should like look according to stellar parameters, when given it a real spectra it searches for the parameters around which a synthetic 
 spectra is generated. 
 https://github.com/hypergravity/astroslam
+
+-------------------
+
+## 11-22-2026 T18:25
+## Class Imbalance
+
+Class imbalance occurs when some labels have many more training examples than others. A classifier can achieve high overall accuracy while missing rare B-star subtypes.
+In the 107-star LAMOST sample, 74 stars have only the broad `B` label, 13 are labeled `B1 V`, and one is labeled `B5 V`. The broad label identifies only the spectral type.
+To train a classifier for subtype or luminosity class, verify more labels and add spectra of independent stars in the underrepresented classes.
+Use class weights so errors on rare labels count more during training. Split by star before any resampling and keep the test set real and unresampled.
+Report recall and the number of test stars for each class so the performance on rare labels is visible.
