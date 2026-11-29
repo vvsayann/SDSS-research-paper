@@ -557,3 +557,94 @@ Automated MKCLASS fitting assigned both definite spectral subtypes and luminosit
 The complete catalogs of 34,550 LAMOST DR10 OB stars are published in machine-readable format, and 
 the automated classification relies on the publicly available `MKCLASS` software package paired with 
 the convolved `libnor18-28` standard library.
+
+---------------------------------
+
+## 11/30/26 (Monday)
+### Spectral classification of OB-type stars using tree-based ensemble methods and evaluation of their explainability https://arxiv.org/pdf/2609.18590
+
+### 1. Introduction:
+
+In this paper, the authors build an automated machine learning system to sort massive hot stars 
+(O and B stars) into their spectral types and sizes.this paper feeds the 
+entire star spectrum straight into six tree-based machine learning models. They also check how much 
+the models agree with each other
+
+### 2. Methodology:
+
+##### 2.1 Dataset and Cleaning
+
+The authors start with very clean, high-quality star spectra from the IACOB catalog
+all having high signal-to-noise ($S/N > 50$). They take the 
+reference star labels from the SIMBAD database. To make every spectrum match the same format, they 
+adjust all of them to the same detail level ($R = 4000$) and cut them to the 3,780 to 6,850 Angstrom 
+wavelength range, giving 12,199 brightness points per star. They remove about 23% of the stars that 
+had missing or unsure labels. This leaves 1,535 clean stars: 325 O-type, 1,130 B-type, and 80 A-type 
+supergiants. They use 80% of the stars to train the models and keep 20% to test them fairly.
+
+##### 2.2 The Six Models and Three Tests
+
+Instead of measuring line widths by hand, the authors feed all 12,199 brightness values of each star 
+directly into six tree-based models: a single Decision Tree, Random Forest, Extra Trees, XGBoost, 
+LightGBM, and HistGradientBoosting. Each model's settings are tuned on the training stars, and all 
+six models are tested on three tasks:
+- **Experiment 1 (3 broad groups, 1,535 stars):**  tell O, B, and A stars apart.
+- **Experiment 2 (6 smaller groups, 1,535 stars):** Sort stars into narrower temperature groups: 
+O2–O8, O8.5–O9.7, B0–B2, B2.5–B6, B7–B9, and A supergiants.
+- **Experiment 3 (10 combined groups, 1,455 OB stars):** Guess both the temperature group AND the 
+star's size at the same time—splitting the 5 OB groups into big/bright stars (supergiants and bright 
+giants, class I–II) vs. smaller stars (giants and dwarfs, class III–V).
+
+##### 2.3 Checking How the Models Think
+
+To make sure the models are not just guessing from random noise, the authors use a tool called SHAP 
+that highlights which exact wavelengths pushed the model toward each answer. They also check how 
+often the six different models agree on the same star, and compare how confident each model claims 
+to be when making a guess.
+
+### 3. Key Contributions
+
+- Shows that feeding the full star spectrum straight into tree-based models works much better than 
+manually measuring a handful of spectral lines, and works well even when you do not have millions of 
+training stars.
+
+- Proves using SHAP that the models actually learn real astronomy on their own—looking at both the 
+presence and absence of the exact same lines human astronomers use.
+
+- Shows that all the group-based models agree with each other 90% to 97% of the time, meaning the 
+remaining mistakes happen because stars naturally blend smoothly from one class to the next.
+
+### 4. Limitations
+
+- The models were only tested on super-clean IACOB spectra ($R = 4000$ and $S/N > 50$), so we still 
+do not know how well they handle noisier, lower-detail survey data like SDSS or LAMOST.
+
+- About 23% of stars (binary stars and emission-line stars) were thrown out, and the authors did not 
+shift the spectra to fix star motion (radial velocity).
+
+- Because very hot O stars (O2–O3.5) are super rare (fewer than 5 stars each) and many SIMBAD B-star 
+labels are messy, the authors had to lump stars into broad bins instead of predicting exact subtypes.
+
+### 5. Results
+
+All five multi-tree models easily beat the single Decision Tree, and different models came out on top 
+in each test:
+- **Experiment 1 (O, B, A):** LightGBM got **98.3% accuracy** and caught 100% of the O stars (65 out 
+of 65). Out of only 5 mistakes, checking by eye showed 2 SIMBAD labels were actually wrong and 1 
+failed only because of star motion shifting its lines.
+- **Experiment 2 (6 groups):** Random Forest did best with **89.2% accuracy**. About 76% of the 
+mistakes were stars sitting right on the border between two neighboring groups (especially B0–B2 vs. 
+B2.5–B6).
+- **Experiment 3 (10 temperature + size groups):** XGBoost and Extra Trees tied at **77.4% accuracy**, 
+with most mix-ups happening between neighboring groups or the very thin line between bright giants 
+(class II) and normal giants (class III).
+- **Model Confidence:** Boosting models (XGBoost, LightGBM, HistGradientBoosting) were overly 
+confident—claiming 97% to 100% certainty on average—while Random Forest was much more honest (around 
+75% average confidence), giving lower scores when a star sat on a fuzzy border between classes.
+
+### Model Availability:
+
+The authors did not share a public GitHub page or ready-to-download model files. However, the IACOB 
+star catalog is linked at `https://research.iac.es/proyecto/iacob/iacobcat/`, and the paper lists 
+all the model settings (Table 1) using standard Python packages (`scikit-learn`, `XGBoost`, 
+`LightGBM`, and `SHAP`).
