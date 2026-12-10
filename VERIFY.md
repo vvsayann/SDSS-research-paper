@@ -1,7 +1,7 @@
 # Deferred-Verification Queue
 
 - **Initialized:** 2026-12-03T14:37+05:00
-- **Last updated:** 2026-12-10T22:31+05:00
+- **Last updated:** 2026-12-11T02:32+05:00
 
 ## Conventions (§2 & §4)
 
@@ -23,6 +23,7 @@ None (queue is empty).
 | :--- | :--- | :--- | :--- | :--- |
 | `spectral-classifier-figures` | Visual check of all 8 regenerated PNG/PDF figure pairs across LAMOST and SDSS | User | `PENDING` | 2026-12-10T21:54+05:00 |
 | `spectral-classifier-architecture-pdf` | Visual review of 5-page `scripts/pdf/code_architecture.pdf` in user's PDF viewer | User | `PENDING` | 2026-12-10T22:31+05:00 |
+| `bossnet-figures` | Visual check of BOSSNet PNG/PDF summary and comparison figure pairs | User | `PENDING` | 2026-12-11T02:32+05:00 |
 
 ## Entries
 
@@ -43,6 +44,15 @@ None (queue is empty).
 - **What changed:** Added `generate_architecture_pdf.py` and generated the 5-page architecture PDF inside `Mohsin_Tahir/experiments/SpectralClassifier/scripts/pdf/code_architecture.pdf`.
 - **What to check:** Open `code_architecture.pdf` in a local PDF viewer and confirm readable font rendering, table alignment, and architecture accuracy across Pages 1–5.
 - **Why:** A failed check would indicate platform-specific PDF font issues or stale architectural details before sharing with collaborators.
+
+### VERIFY — bossnet-figures
+- **Logged:** 2026-12-11T02:32+05:00
+- **Status:** PENDING
+- **Closer:** User (visual review of `bossnet_sdss_summary.{png,pdf}` and `bossnet_lamost_comparison.{png,pdf}` in `Mohsin_Tahir/experiments/BOSSNet/results/`)
+- **Light checks already run:** Executed `.\.venv\Scripts\python.exe Mohsin_Tahir\experiments\BOSSNet\plot_bossnet_results.py` (exit `0`), verified non-empty CSV/PNG/PDF/Markdown outputs (`60` SDSS rows, `20` LAMOST rows), and visually inspected both rendered PNGs via `read_file`.
+- **What changed:** Added `Mohsin_Tahir/experiments/BOSSNet/plot_bossnet_results.py` reusing `plot_style.py` constants and generated `bossnet_sdss_summary.{csv,png,pdf}`, `bossnet_lamost_comparison.{csv,png,pdf}`, and `bossnet_summary.md`.
+- **What to check:** Open both `.pdf` files in a local PDF viewer to confirm vector text rendering and layout fidelity alongside the inspected `.png` files.
+- **Why:** A failed check would indicate PDF-specific font substitution or layout clipping before paper inclusion.
 
 Use the template below when queueing a verification check:
 
