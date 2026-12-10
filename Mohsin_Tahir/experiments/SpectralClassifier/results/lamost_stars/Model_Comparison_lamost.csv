@@ -1,0 +1,32 @@
+# AUTO-GENERATED — DO NOT HAND-EDIT
+# generated_by: Mohsin_Tahir/experiments/SpectralClassifier/scripts/plot_results.py
+# generated_at: 2026-12-10T21:52:47+05:00
+# dataset: LAMOST DR10 (19 Stars)
+# n_stars: 19
+# exact_3_model_consensus: 9/19
+# ob_prob_threshold: 0.50
+# summary_metrics_file: Model_Comparison_lamost_summary.csv
+# summary_RF    : O=15, B= 4, P=41.4%, Agree=15/19 (78.9%)
+# summary_KDE_RF: O=14, B= 5, P=44.3%, Agree=14/19 (73.7%)
+# summary_PRF   : O=14, B= 5, P=41.9%, Agree=14/19 (73.7%)
+# source_inputs: lamost_test/lamost_benchmark.csv, results/lamost_stars/Classification_Results_RF.csv, results/lamost_stars/Classification_Results_KDE_RF.csv, results/lamost_stars/Classification_Results_PRF.csv
+ID,catalog_class_raw,catalog_class_clean,catalog_coarse_group,RF_ST,KDE_RF_ST,PRF_ST,exact_3_model_consensus,RF_Total_O_Prob,KDE_RF_Total_O_Prob,PRF_Total_O_Prob
+lamost_604403022,O,O,O,O8,O7,O8,False,0.976,0.9801,0.9774
+lamost_604410009,O,O,O,O7,O7,O9,False,0.9888,0.994,0.9852
+lamost_616504175,O,O,O,B0,B0,B0,True,0.246,0.1944,0.1866
+lamost_616807017,O,O,O,O8,O7,O8,False,0.9532,0.9499,0.9062
+lamost_616906185,O,O,O,B2,B2,B2,True,0.0005,0.0,0.0009
+lamost_620208075,O,O,O,B3-B4,B5-B7,B5-B7,False,0.0702,0.0496,0.0444
+lamost_628905219,O,O,O,O8,O8,O8,True,0.9496,0.9632,0.9175
+lamost_651111103,O,O,O,O8,O8,O8,True,0.9689,0.9831,0.9658
+lamost_664011152,O,O,O,O9,O9,O9,True,0.7531,0.7285,0.5871
+lamost_664012133,O,O,O,O2-O6,O9,O9,False,0.8513,0.8993,0.893
+lamost_664305033,O,O,O,O9,O9,O9,True,0.9312,0.949,0.8954
+lamost_664408212,O,O,O,O8,O7,O8,False,0.9775,0.9923,0.9821
+lamost_677513079,O,O,O,O2-O6,O7,O9,False,0.9924,0.9963,0.9923
+lamost_678110077,O,O,O,O2-O6,O2-O6,O2-O6,True,0.9794,0.9655,0.9602
+lamost_678116090,O,O,O,O9,B0,B0,False,0.5123,0.3905,0.4495
+lamost_678416033,O,O,O,B9,B9,B9,True,0.0937,0.0685,0.038
+lamost_680403172,O,O,O,O9,O9,O9,True,0.7821,0.7738,0.6887
+lamost_680407016,O,O,O,O2-O6,O2-O6,O9,False,0.9857,0.9897,0.9891
+lamost_686406113,O,O,O,O2-O6,O2-O6,O9,False,0.9903,0.9973,0.9947
