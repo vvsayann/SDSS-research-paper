@@ -1,0 +1,25 @@
+region,n_requested,n_fitted,n_reliable,teff_bias_K,logg_bias,teff_mae_K,logg_mae,model
+all,10,10,9,2733.931299,0.454321,3540.126624,0.544684,Original mixed fit
+cooler than training,0,0,0,,,,,Original mixed fit
+cool side in range,5,5,4,3465.166757,0.528888,4943.062434,0.709614,Original mixed fit
+temperature gap,1,1,1,5248.333615,0.610634,5248.333615,0.610634,Original mixed fit
+hot side in range,4,4,4,1191.286396,0.322035,1359.405114,0.322035,Original mixed fit
+hotter than training,0,0,0,,,,,Original mixed fit
+log g below 3.25,4,4,4,6567.226648,0.918884,6567.226648,0.918884,Original mixed fit
+log g outside training range,3,3,3,6512.528033,0.843556,6512.528033,0.843556,Original mixed fit
+all,10,10,10,3019.287938,0.437382,3420.358680,0.516725,Guo core
+cooler than training,0,0,0,,,,,Guo core
+cool side in range,5,5,5,3661.298389,0.516286,4463.439874,0.674970,Guo core
+temperature gap,1,1,1,5911.256737,0.602395,5911.256737,0.602395,Guo core
+hot side in range,4,4,4,1493.782674,0.297500,1493.782674,0.297500,Guo core
+hotter than training,0,0,0,,,,,Guo core
+log g below 3.25,4,4,4,6555.775598,0.895134,6555.775598,0.895134,Guo core
+log g outside training range,3,3,3,6491.735095,0.820723,6491.735095,0.820723,Guo core
+all,10,10,10,2892.682772,0.453908,3436.020156,0.533304,Guo coverage pilot
+cooler than training,0,0,0,,,,,Guo coverage pilot
+cool side in range,5,5,5,3706.353218,0.523953,4623.543944,0.682744,Guo coverage pilot
+temperature gap,1,1,1,5817.225288,0.607578,5817.225288,0.607578,Guo coverage pilot
+hot side in range,4,4,4,1144.459087,0.327935,1356.314137,0.327935,Guo coverage pilot
+hotter than training,0,0,0,,,,,Guo coverage pilot
+log g below 3.25,4,4,4,6660.492048,0.906080,6660.492048,0.906080,Guo coverage pilot
+log g outside training range,3,3,3,6595.823554,0.828479,6595.823554,0.828479,Guo coverage pilot
