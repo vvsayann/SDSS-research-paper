@@ -1,0 +1,9 @@
+region,n_requested,n_fitted,n_reliable,teff_bias_K,logg_bias,teff_mae_K,logg_mae
+all,10,10,9,2733.931299,0.454321,3540.126624,0.544684
+cooler than training,0,0,0,,,,
+cool side in range,5,5,4,3465.166757,0.528888,4943.062434,0.709614
+temperature gap,1,1,1,5248.333615,0.610634,5248.333615,0.610634
+hot side in range,4,4,4,1191.286396,0.322035,1359.405114,0.322035
+hotter than training,0,0,0,,,,
+log g below 3.25,4,4,4,6567.226648,0.918884,6567.226648,0.918884
+log g outside training range,3,3,3,6512.528033,0.843556,6512.528033,0.843556
