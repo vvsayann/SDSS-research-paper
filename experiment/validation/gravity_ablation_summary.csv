@@ -1,0 +1,31 @@
+sample,variant,subset,stars,available,mae_logg,within_tolerance
+development,R1800 only,all,32,32,0.48906249999999996,5
+development,R1800 + rotation,all,32,32,0.42187499999999994,9
+development,local continuum,all,32,32,0.37968749999999996,11
+development,masked Balmer cores,all,32,32,0.5640624999999999,7
+development,helium temperature first,all,32,32,0.38437499999999997,16
+holdout,R1800 only,all,16,16,0.48437499999999994,3
+holdout,R1800 + rotation,all,16,16,0.3625,6
+holdout,local continuum,all,16,16,0.33125,6
+holdout,masked Balmer cores,all,16,16,0.44062500000000004,9
+holdout,helium temperature first,all,16,16,0.409375,6
+frozen,R1800 only,all,10,10,0.31499999999999995,6
+frozen,R1800 + rotation,all,10,10,0.36499999999999994,5
+frozen,local continuum,all,10,10,0.26499999999999996,8
+frozen,masked Balmer cores,all,10,10,0.67,3
+frozen,helium temperature first,all,10,10,0.545,4
+development,R1800 only,low gravity,13,13,0.37692307692307686,5
+development,R1800 + rotation,low gravity,13,13,0.37692307692307686,5
+development,local continuum,low gravity,13,13,0.37692307692307686,5
+development,masked Balmer cores,low gravity,13,13,0.723076923076923,3
+development,helium temperature first,low gravity,13,13,0.44230769230769224,7
+holdout,R1800 only,low gravity,6,6,0.46666666666666656,3
+holdout,R1800 + rotation,low gravity,6,6,0.38333333333333325,3
+holdout,local continuum,low gravity,6,6,0.34166666666666656,3
+holdout,masked Balmer cores,low gravity,6,6,0.8083333333333332,1
+holdout,helium temperature first,low gravity,6,6,0.6666666666666666,0
+frozen,R1800 only,low gravity,4,4,0.35,2
+frozen,R1800 + rotation,low gravity,4,4,0.475,1
+frozen,local continuum,low gravity,4,4,0.35,2
+frozen,masked Balmer cores,low gravity,4,4,1.1625,0
+frozen,helium temperature first,low gravity,4,4,0.6625,1

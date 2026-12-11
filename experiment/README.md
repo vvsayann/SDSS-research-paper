@@ -33,12 +33,15 @@ the 95th percentile of training leave-one-out distances. The nearest training
 spectra assign the S/N class. The FITS g-band S/N floors are 198.01 for B stars
 and 127.64 for O stars.
 
-In-domain spectra go to AstroSLAM. Out-of-domain spectra can go to the optional
-TLUSTY/SYNSPEC fallback at `data/optical_tlusty.npz`, or a file supplied with
-`--grid`. The fitter profiles Teff, log g, rotation and a residual velocity
-shift using Hδ, Hγ, Hβ, He I, and He II. Without a grid, out-of-domain spectra
-return `unreliable`. Fits at a temperature, gravity, or velocity boundary also
-return `unreliable`.
+In-domain spectra go to AstroSLAM by default. With an optional TLUSTY/SYNSPEC
+grid at `data/optical_tlusty.npz` or supplied with `--grid`, the code screens
+He I, He II, and the wings of Hδ, Hγ, and Hβ for low gravity. Spectra that
+trigger the screen go to the physical fitter regardless of the input gate.
+The fitter also receives out-of-domain spectra that meet the g-band S/N floor.
+It profiles Teff, log g, rotation and residual velocity using the full line
+windows. Out-of-domain spectra without a grid and physical fits at a
+temperature, gravity, or velocity boundary return `unreliable`. A low-gravity
+screen followed by a physical gravity above the cutoff also returns `unreliable`.
 
 Compile a full optical grid with `tlusty_grid.py --manifest grid.csv --output
 data/optical_tlusty.npz`. The manifest columns are `teff_K,logg,file,medium,source`.
@@ -48,11 +51,22 @@ Use a consistent optical grid spanning both sides of the temperature gap and
 including low-gravity points in the gap. The compiler defaults to resolving
 power 1,800 and a rotation grid of 0, 100, 200 and 350 km/s.
 
-[Routing and calibration results](validation/input_routing_followup.md).
+[Solar grid, routing, and calibration results](validation/solar_grid_validation.md).
+The [gravity validation checkpoint](validation/gravity_validation.md) records the
+one-change ablation, the independent holdouts and the limitations of the
+experimental grid produced by `gravity_ablation.py`.
 Store manual FITS downloads in `data/LAMOST_cache`. The validation runner
 matches their FITS ObsIDs, so archive filenames can be kept. The
 [download queue](validation/archive_download_queue.csv) lists each ObsID and
 its archive URL.
+
+Rerun the repeat campaign against the cached FITS with
+`followup_validation.py --cache data/LAMOST_cache --repeat-list validation/repeat_campaign.csv`.
+Run `validate_tlusty_grid.py --grid <file.npz> --source <provenance> --output <results.csv>`
+to compare a compiled optical grid with the frozen ten-star benchmark.
+Add `--screen-calibration validation/coverage_archive_candidates.csv` to test
+the empirical Balmer/helium screen. `--screen-grid <new-file.npz>` saves the
+screen with the grid for an explicit `--grid` run.
 
 The combined sample contains 107 B stars and 55 O stars. The O-star spectra
 were matched by exact LAMOST observation ID between Liu et al. (2024), Table 2,
@@ -60,11 +74,12 @@ and Guo et al. (2021), Table 1. The O-star selection required a manual O
 classification, Guo flag I, catalog g-band S/N of at least 50, and a Guo
 temperature of at least 27,000 K. That temperature cutoff screens the sample
 for this experiment. It does not define the boundary between O and B stars.
-The original saved fit used HotPayne B labels and Guo non-LTE SLAM O labels.
-When training a new model from a mixed catalog, the training command fits the
-HotPayne-to-Guo calibration using only exact matches from the training split.
-The [calibration audit](validation/input_routing_followup.md) gives the current
-evidence and temperature limits for that mapping.
+The saved fit uses HotPayne B labels and Guo non-LTE SLAM O labels. Mixed-catalog
+retraining uses the published labels by default. An explicit
+`--calibration-overlap validation/hotpayne_guo_overlap.csv` enables the experimental
+correction using exact matches from the training split. The independent
+medium-resolution comparison found a larger gravity error with the correction.
+[Gravity validation](validation/gravity_validation.md)
 
 To rerun the stratified star-level fit and write held-out predictions for both
 spectral groups, use a new output file.

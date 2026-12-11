@@ -12,7 +12,7 @@ from sklearn.model_selection import GroupShuffleSplit, train_test_split
 
 from label_calibration import PROVENANCE, apply_calibration
 from slam.slam import Slam
-from spectral_domain import MIN_SNRG, SPLIT_TEMPERATURE_K, SpectralDomain, snrg_value
+from spectral_domain import MIN_LOGG, MIN_SNRG, SPLIT_TEMPERATURE_K, SpectralDomain, snrg_value
 from spectrum_reader import SpectrumReader
 from tlusty_grid import OpticalGrid
 
@@ -70,7 +70,8 @@ def route_lamost(model, paths, grid=None):
     for path in paths:
         spectrum = SpectrumReader.read(path)
         snrg = snrg_value(spectrum.header)
-        if not np.isfinite(snrg) or snrg < min(MIN_SNRG.values()):
+        low_snrg = not np.isfinite(snrg) or snrg < min(MIN_SNRG.values())
+        if low_snrg and grid is None:
             results.append((None, "low or missing g-band S/N"))
             continue
         try:
@@ -79,12 +80,13 @@ def route_lamost(model, paths, grid=None):
             results.append((None, str(error)))
             continue
         decision = gate.assess(flux, weight, snrg)
-        if decision.status == "in domain":
+        low_gravity = grid is not None and grid.suggests_low_gravity(model.wave, flux, weight)
+        if decision.status == "in domain" and not low_gravity and not low_snrg:
             fast_indices.append(len(results))
             fast_fluxes.append(flux)
             fast_weights.append(weight)
             results.append((None, "nonfinite AstroSLAM fit"))
-        elif decision.status == "out of domain" and grid is not None:
+        elif grid is not None and (low_gravity or (decision.status == "out of domain" and not low_snrg)):
             try:
                 physical = grid.fit(model.wave, flux, weight)
             except ValueError as error:
@@ -92,13 +94,26 @@ def route_lamost(model, paths, grid=None):
                 continue
             if physical.at_boundary:
                 results.append((None, "best physical fit lies on the grid boundary"))
+            elif low_snrg:
+                results.append((None, "low or missing g-band S/N for the physical fit"))
+            elif low_gravity and physical.logg >= MIN_LOGG:
+                results.append((None, "low-gravity line profiles disagree with the physical fit"))
             elif physical.teff_K < SPLIT_TEMPERATURE_K and snrg < MIN_SNRG["B"]:
                 results.append((None, "g-band S/N below the B-star limit for the physical fit"))
             else:
-                results.append(((physical.teff_K, physical.logg),
-                                f"TLUSTY/SYNSPEC, reduced chi2 = {physical.reduced_chi2:.2f}"))
+                quality_failure = grid.quality_failure(physical, model.wave, flux, weight)
+                if quality_failure:
+                    results.append((None, quality_failure))
+                else:
+                    reason = "low-gravity line profiles" if low_gravity else "out of domain"
+                    results.append(((physical.teff_K, physical.logg),
+                                    f"TLUSTY/SYNSPEC ({reason}), reduced chi2 = {physical.reduced_chi2:.2f}"))
         else:
-            detail = "out of domain, no optical grid supplied" if decision.status == "out of domain" else decision.status
+            detail = decision.status
+            if low_snrg:
+                detail = "low or missing g-band S/N"
+            elif decision.status == "out of domain":
+                detail = "out of domain, no optical grid supplied"
             results.append((None, detail))
     if fast_indices:
         labels = fit_labels(model, np.stack(fast_fluxes), np.stack(fast_weights))
@@ -137,9 +152,9 @@ def train(data_dir, model_path, overwrite, calibration_overlap=None):
         split = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
         train_rows, test_rows = next(split.split(flux, groups=catalog["star_id"]))
     sources = set(catalog.get("parameter_reference", []))
-    if {PROVENANCE, "2021ApJS..257...54G"}.issubset(sources):
-        if calibration_overlap is None:
-            calibration_overlap = PROJECT_ROOT / "validation" / "hotpayne_guo_overlap.csv"
+    if calibration_overlap is not None:
+        if not {PROVENANCE, "2021ApJS..257...54G"}.issubset(sources):
+            raise ValueError("The HotPayne-to-Guo correction requires a mixed training catalog.")
         overlap = pd.read_csv(calibration_overlap)
         train_ids = catalog.iloc[train_rows].obsid
         training_matches = overlap[overlap.obsid.isin(train_ids)]
@@ -189,7 +204,7 @@ def main():
     parser.add_argument("--grid", type=Path,
                         help="override the fallback at data/optical_tlusty.npz")
     parser.add_argument("--calibration-overlap", type=Path,
-                        help="override the exact-match overlap CSV for mixed HotPayne/Guo training")
+                        help="opt in to the experimental HotPayne-to-Guo correction using this overlap CSV")
     args = parser.parse_args()
 
     try:
