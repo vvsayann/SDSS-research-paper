@@ -541,6 +541,7 @@ Finally, the external comparison has only 28 stars, which is not enough to serve
 These parameters may help answer the questions of why there are disagreements between subtype labels for our project, but would not be definitive labels since they would bring their model assumptions and errors to a classifier.
 If a comparison of subtypes were to be attempted, the parameter uncertainties would have to be preserved and the predictions within the training grid would have to be separated from the predictions that lie beyond the grid.  
 [Model findings](./theory.md#paper-findings-1)
+
 -----------------------
 
 
@@ -585,7 +586,7 @@ However, it is not a general automatic separation criterion for all Be stars to 
 -----------------------
 
 ## 5-11-2026 T18:46
-**Read Gray & Corbally (2014, AJ 147, 80)**  
+**Read Gray & Corbally (2014, AJ 147, 80)** S 
 https://www.appstate.edu/~grayro/mkclass/mkclass.pdf  
 The authors developed MKCLASS to automate classification by comparing stellar spectra directly with MK standards. It estimates a rough type and then refines the subtype and luminosity class, checking for spectral peculiarities.
 
@@ -659,7 +660,6 @@ For our classifier, repeat-visit velocity changes could flag spectra whose line 
 Sparse visits can miss binaries with small velocity shifts or poorly sampled orbits. The corrected fractions depend on the simulated period and mass-ratio distributions.
 
 -----------------------
-
 
 
 ## 13-11-2026 T10:58

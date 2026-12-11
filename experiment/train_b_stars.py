@@ -1,15 +1,20 @@
 """Train SLAM on the local labeled LAMOST sample and estimate stellar labels."""
 
 import argparse
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from astropy.io import fits
 from scipy.ndimage import median_filter
 from sklearn.model_selection import GroupShuffleSplit, train_test_split
 
+from label_calibration import PROVENANCE, apply_calibration
 from slam.slam import Slam
+from spectral_domain import MIN_SNRG, SPLIT_TEMPERATURE_K, SpectralDomain, snrg_value
+from spectrum_reader import SpectrumReader
+from tlusty_grid import OpticalGrid
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -18,52 +23,97 @@ LABELS = ["teff_K", "logg"]
 
 def read_spectra(paths, wave):
     """Return continuum-normalized spectra on the model's rest-frame grid."""
-    fluxes, inverse_variances = [], []
-    for path in paths:
-        with fits.open(path) as hdul:
-            data = hdul[0].data
-            if data is None or data.ndim != 2 or data.shape[0] != 5:
-                raise ValueError(f"{path}: expected a five-row LAMOST FITS primary HDU")
-            try:
-                redshift = float(hdul[0].header["Z"])
-            except (KeyError, TypeError, ValueError) as error:
-                raise ValueError(f"{path}: missing or invalid FITS redshift Z") from error
-            if not np.isfinite(redshift) or redshift <= -1:
-                raise ValueError(f"{path}: missing or invalid FITS redshift Z")
-
-            flux, ivar, observed_wave, _, or_mask = data.astype(float)
-        rest_wave = observed_wave / (1 + redshift)
-        if not np.isfinite(rest_wave).all() or not np.all(np.diff(rest_wave) > 0):
-            raise ValueError(f"{path}: wavelengths must be finite and increasing")
-        good = np.isfinite(flux) & np.isfinite(ivar) & (ivar > 0) & (or_mask == 0)
-        if np.count_nonzero(good) < 2:
-            raise ValueError(f"{path}: too few usable input pixels")
-
-        # Fill gaps for continuum estimation and give those pixels zero weight.
-        resampled = np.interp(wave, rest_wave[good], flux[good])
-        valid = np.interp(wave, rest_wave, good, left=0, right=0) == 1
-        weight = np.interp(wave, rest_wave, np.where(good, ivar, 0.0))
-        continuum = median_filter(resampled, size=101, mode="nearest")
-        valid &= np.isfinite(continuum) & (continuum > 0)
-        if np.count_nonzero(valid) < wave.size // 2:
-            raise ValueError(f"{path}: fewer than half the model pixels are usable")
-
-        normalized = np.divide(resampled, continuum, out=np.ones_like(wave), where=valid)
-        fluxes.append(normalized)
-        inverse_variances.append(np.where(valid, weight * continuum**2, 0.0))
-
+    fluxes, inverse_variances = zip(
+        *(normalize_spectrum(SpectrumReader.read(path), wave) for path in paths)
+    )
     return np.stack(fluxes), np.stack(inverse_variances)
 
 
-def estimate_labels(model, flux, ivar):
+def normalize_spectrum(spectrum, wave):
+    flux, ivar = spectrum.flux, spectrum.inverse_variance
+    rest_wave = spectrum.rest_wavelength()
+    good = spectrum.good_pixels
+    if np.count_nonzero(good) < 2:
+        raise ValueError(f"{spectrum.path}: too few usable input pixels")
+
+    # Fill gaps for continuum estimation and give those pixels zero weight.
+    resampled = np.interp(wave, rest_wave[good], flux[good])
+    valid = np.interp(wave, rest_wave, good, left=0, right=0) == 1
+    weight = np.interp(wave, rest_wave, np.where(good, ivar, 0.0))
+    continuum = median_filter(resampled, size=101, mode="nearest")
+    valid &= np.isfinite(continuum) & (continuum > 0)
+    if np.count_nonzero(valid) < wave.size // 2:
+        raise ValueError(f"{spectrum.path}: fewer than half the model pixels are usable")
+
+    normalized = np.divide(resampled, continuum, out=np.ones_like(wave), where=valid)
+    return normalized, np.where(valid, weight * continuum**2, 0.0)
+
+
+def fit_labels(model, flux, ivar):
     initial = model.predict_labels_quick(flux, ivar, n_jobs=1)
-    estimated = model.predict_labels_multi(initial, flux, ivar, n_jobs=1)
+    return model.predict_labels_multi(initial, flux, ivar, n_jobs=1)
+
+
+def estimate_labels(model, flux, ivar):
+    """Return raw estimates for internal model diagnostics and benchmarks."""
+    estimated = fit_labels(model, flux, ivar)
     if not np.isfinite(estimated).all():
         raise ValueError("SLAM could not estimate finite labels for the input spectra.")
     return estimated
 
 
-def train(data_dir, model_path, overwrite):
+def route_lamost(model, paths, grid=None):
+    """Return labels and routing status in input order."""
+    gate = SpectralDomain(model)
+    results = []
+    fast_indices, fast_fluxes, fast_weights = [], [], []
+    for path in paths:
+        spectrum = SpectrumReader.read(path)
+        snrg = snrg_value(spectrum.header)
+        if not np.isfinite(snrg) or snrg < min(MIN_SNRG.values()):
+            results.append((None, "low or missing g-band S/N"))
+            continue
+        try:
+            flux, weight = normalize_spectrum(spectrum, model.wave)
+        except ValueError as error:
+            results.append((None, str(error)))
+            continue
+        decision = gate.assess(flux, weight, snrg)
+        if decision.status == "in domain":
+            fast_indices.append(len(results))
+            fast_fluxes.append(flux)
+            fast_weights.append(weight)
+            results.append((None, "nonfinite AstroSLAM fit"))
+        elif decision.status == "out of domain" and grid is not None:
+            try:
+                physical = grid.fit(model.wave, flux, weight)
+            except ValueError as error:
+                results.append((None, f"grid fit unavailable: {error}"))
+                continue
+            if physical.at_boundary:
+                results.append((None, "best physical fit lies on the grid boundary"))
+            elif physical.teff_K < SPLIT_TEMPERATURE_K and snrg < MIN_SNRG["B"]:
+                results.append((None, "g-band S/N below the B-star limit for the physical fit"))
+            else:
+                results.append(((physical.teff_K, physical.logg),
+                                f"TLUSTY/SYNSPEC, reduced chi2 = {physical.reduced_chi2:.2f}"))
+        else:
+            detail = "out of domain, no optical grid supplied" if decision.status == "out of domain" else decision.status
+            results.append((None, detail))
+    if fast_indices:
+        labels = fit_labels(model, np.stack(fast_fluxes), np.stack(fast_weights))
+        for index, pair in zip(fast_indices, labels, strict=True):
+            if np.isfinite(pair).all():
+                results[index] = (tuple(pair), "AstroSLAM")
+    return results
+
+
+def predict_lamost(model, paths, grid=None):
+    """Return a pair of labels or None for each spectrum, preserving input order."""
+    return [labels for labels, _ in route_lamost(model, paths, grid)]
+
+
+def train(data_dir, model_path, overwrite, calibration_overlap=None):
     if model_path.exists() and not overwrite:
         raise FileExistsError(f"{model_path} already exists. Use --overwrite to retrain.")
 
@@ -86,7 +136,20 @@ def train(data_dir, model_path, overwrite):
     else:
         split = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
         train_rows, test_rows = next(split.split(flux, groups=catalog["star_id"]))
+    sources = set(catalog.get("parameter_reference", []))
+    if {PROVENANCE, "2021ApJS..257...54G"}.issubset(sources):
+        if calibration_overlap is None:
+            calibration_overlap = PROJECT_ROOT / "validation" / "hotpayne_guo_overlap.csv"
+        overlap = pd.read_csv(calibration_overlap)
+        train_ids = catalog.iloc[train_rows].obsid
+        training_matches = overlap[overlap.obsid.isin(train_ids)]
+        catalog, calibration = apply_calibration(catalog, training_matches)
+        labels = catalog[LABELS].to_numpy(dtype=float)
+        print(f"Aligned HotPayne labels using {len(training_matches)} training-only matches.")
+        print(calibration.to_string(index=False))
     model = Slam(wave, flux[train_rows], ivar[train_rows], labels[train_rows])
+    if "spectral_group" in catalog and catalog.spectral_group.isin(MIN_SNRG).all():
+        model.tr_spectral_groups = catalog.iloc[train_rows].spectral_group.to_numpy()
     model.train_pixels(method="simple", C=2.0, epsilon=0.1, gamma=1.0,
                        cv=1, n_jobs=1, verbose=0)
 
@@ -123,16 +186,28 @@ def main():
     parser.add_argument("--overwrite", action="store_true", help="replace the saved model")
     parser.add_argument("--predict", type=Path, nargs="+", metavar="FITS",
                         help="load the model and estimate labels for these LAMOST FITS files")
+    parser.add_argument("--grid", type=Path,
+                        help="override the fallback at data/optical_tlusty.npz")
+    parser.add_argument("--calibration-overlap", type=Path,
+                        help="override the exact-match overlap CSV for mixed HotPayne/Guo training")
     args = parser.parse_args()
 
     try:
         if args.predict:
             model = Slam.load_dump(args.model)
-            flux, ivar = read_spectra(args.predict, model.wave)
-            for path, (teff, logg) in zip(args.predict, estimate_labels(model, flux, ivar)):
-                print(f"{path.name}: Teff = {teff:,.0f} K, log g = {logg:.3f} dex")
+            default_grid = PROJECT_ROOT / "data" / "optical_tlusty.npz"
+            grid = OpticalGrid.load(args.grid or default_grid) if args.grid or default_grid.is_file() else None
+            # AstroSLAM prints numerical optimizer diagnostics even in quiet mode.
+            with redirect_stdout(StringIO()):
+                predictions = route_lamost(model, args.predict, grid)
+            for path, (prediction, method) in zip(args.predict, predictions, strict=True):
+                if prediction is None:
+                    print(f"{path.name}: unreliable ({method})")
+                    continue
+                teff, logg = prediction
+                print(f"{path.name}: Teff = {teff:,.0f} K, log g = {logg:.3f} dex ({method})")
         else:
-            train(args.data_dir, args.model, args.overwrite)
+            train(args.data_dir, args.model, args.overwrite, args.calibration_overlap)
     except (OSError, ValueError) as error:
         parser.exit(1, f"{parser.prog}: {error}\n")
 
