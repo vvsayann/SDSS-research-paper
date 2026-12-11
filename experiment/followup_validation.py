@@ -211,8 +211,19 @@ def repeat_candidates(liu_path, catalog, size):
 
 
 def repeat_precision(args, catalog, model):
-    rows = repeat_candidates(args.liu, catalog, args.stars)
-    rows = rows.assign(control=False, mjd=np.nan, snrg=np.nan,
+    visit_columns = ["obsid", "designation", "catalog_snrg", "group", "gaia_source_id"]
+    if args.repeat_list:
+        rows = pd.read_csv(args.repeat_list, usecols=[*visit_columns, "control"],
+                           dtype={"gaia_source_id": str})
+        controls = rows.control.eq(True)
+        if rows.obsid.duplicated().any() or rows["control"].isna().any():
+            raise ValueError("The repeat list needs one row per visit and a control flag.")
+        unseen = rows[~controls]
+        if unseen.obsid.isin(catalog.obsid).any() or unseen.gaia_source_id.isin(catalog.gaia_source_id).any():
+            raise ValueError("A non-control repeat visit overlaps the training catalog.")
+    else:
+        rows = repeat_candidates(args.liu, catalog, args.stars).assign(control=False)
+    rows = rows.assign(mjd=np.nan, snrg=np.nan,
                        fits_designation=pd.NA, status="unavailable")
     if args.controls:
         controls = pd.read_csv(args.controls).rename(columns={"pair": "gaia_source_id"})
@@ -233,6 +244,7 @@ def repeat_precision(args, catalog, model):
             rows.at[index, "status"] = str(error)
             continue
         rows.at[index, "mjd"] = spec.header["MJD"]
+        rows.at[index, "filename"] = spec.path.name
         rows.at[index, "fits_designation"] = spec.header["DESIG"]
         rows.at[index, "snrg"] = spec.header["SNRG"]
         indices.append(index)
@@ -285,11 +297,14 @@ def main():
                         help="CSV with obsid, reference_id, source, gaia_source_id, ra_deg, dec_deg, "
                              "teff_K, logg and optional local filename.")
     study.add_argument("--liu", type=Path, help="Liu (2024) Table 2 MRT file for repeat selection.")
+    study.add_argument("--repeat-list", type=Path, help="Rerun a saved repeat_campaign.csv visit list.")
     parser.add_argument("--controls", type=Path, help="Existing CSV of control pairs, used with --liu.")
     parser.add_argument("--stars", type=int, default=40, help="Number of unseen repeat targets.")
     args = parser.parse_args()
     if args.stars < 1:
         parser.error("--stars must be positive.")
+    if args.controls and not args.liu:
+        parser.error("--controls requires --liu.")
     catalog, model = load_training(args.model, args.training_catalog)
     if args.reference:
         independent_benchmark(args, catalog, model)
