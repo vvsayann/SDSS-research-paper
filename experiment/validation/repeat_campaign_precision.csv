@@ -1,5 +1,0 @@
-gate_policy,training_control,n_stars,n_nights,teff_repeat_sigma_K,logg_repeat_sigma
-all finite fits,False,21,49,990.1835662341691,0.1279803906146019
-all finite fits,True,2,4,491.96434922206873,0.017064093538000112
-passed gate,False,18,42,1044.5985826331591,0.13819962052474738
-passed gate,True,2,4,491.96434922206873,0.017064093538000112
