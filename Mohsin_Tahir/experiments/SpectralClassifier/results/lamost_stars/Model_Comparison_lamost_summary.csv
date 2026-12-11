@@ -1,0 +1,12 @@
+# AUTO-GENERATED — DO NOT HAND-EDIT
+# generated_by: Mohsin_Tahir/experiments/SpectralClassifier/scripts/plot_results.py
+# generated_at: 2026-12-10T21:52:47+05:00
+# dataset: LAMOST DR10 (19 Stars)
+# n_stars: 19
+# exact_3_model_consensus: 9/19
+# ob_prob_threshold: 0.50
+# source_inputs: lamost_test/lamost_benchmark.csv, results/lamost_stars/Classification_Results_RF.csv, results/lamost_stars/Classification_Results_KDE_RF.csv, results/lamost_stars/Classification_Results_PRF.csv
+model,n_stars,n_o,n_b,o_pct,b_pct,mean_top_prob_pct,catalog_ob_agree_count,catalog_ob_agree_pct,unambiguous_count,unambiguous_agree_count,unambiguous_agree_pct
+RF,19,15,4,78.9474,21.0526,41.3632,15,78.9474,19,15,78.9474
+KDE_RF,19,14,5,73.6842,26.3158,44.2795,14,73.6842,19,14,73.6842
+PRF,19,14,5,73.6842,26.3158,41.9374,14,73.6842,19,14,73.6842

@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.venv/
+spectral_env/
+spectral_env_39/
+models/*_MODERN.joblib
+# Large pre-trained model binaries (~208 MB) kept local, excluded from git:
+models/*.joblib

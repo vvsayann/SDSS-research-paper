@@ -1,0 +1,3 @@
+C:\Users\zbook\PycharmProjects\SDSS-research-paper\Spectrum\spec-0266-51630-0098.fits
+C:\Users\zbook\PycharmProjects\SDSS-research-paper\Spectrum\spec-0267-51608-0271.fits
+C:\Users\zbook\PycharmProjects\SDSS-research-paper\Spectrum\spec-0289-51990-0204.fits

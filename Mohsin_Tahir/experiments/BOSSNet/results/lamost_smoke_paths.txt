@@ -1,0 +1,3 @@
+C:\Users\zbook\PycharmProjects\SDSS-research-paper\Mohsin_Tahir\experiments\SpectralClassifier\lamost_test\spectra\lamost_604403022.fits
+C:\Users\zbook\PycharmProjects\SDSS-research-paper\Mohsin_Tahir\experiments\SpectralClassifier\lamost_test\spectra\lamost_604410009.fits
+C:\Users\zbook\PycharmProjects\SDSS-research-paper\Mohsin_Tahir\experiments\SpectralClassifier\lamost_test\spectra\lamost_616504175.fits
