@@ -1,0 +1,13 @@
+{
+  "version": "matched-joint-v1",
+  "grid_sha256": "b8322909a7697e99d3133354b2281f9e08ce1bc2483cc22b6f9b4cd98ed65f45",
+  "fit": "matched joint Balmer and helium including cores, local continuum, rotation",
+  "snrg_min": {"B": 198.01, "O": 127.64},
+  "temperature_split_K": 26000,
+  "reject_abs_rv_at_kms": 200,
+  "reject_atmosphere_slice_endpoints": true,
+  "max_reduced_chi2": 41.319287297429234,
+  "tolerance_dex": 0.30,
+  "fallback": null,
+  "provenance": "Existing training S/N floors, grid endpoints and development residual ceiling, carried forward before stress scoring. No new numerical cuts."
+}

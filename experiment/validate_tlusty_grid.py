@@ -14,10 +14,10 @@ from sklearn.pipeline import make_pipeline
 from followup_validation import index_local_cache
 from low_gravity_screen import LowGravityScreen, line_depths
 from slam.slam import Slam
-from spectral_domain import MIN_LOGG, SpectralDomain, snrg_value
+from spectral_domain import MIN_LOGG, snrg_value
 from spectrum_reader import SpectrumReader
 from tlusty_grid import OpticalGrid
-from train_b_stars import PROJECT_ROOT, normalize_spectrum, route_lamost
+from train_b_stars import PROJECT_ROOT, JOINT_OPTIONS, joint_flag, normalize_spectrum, prepare_visit
 
 
 def calibrate_screen(reference, model, cache):
@@ -59,7 +59,6 @@ def main():
 
     grid = OpticalGrid.load(args.grid)
     model = Slam.load_dump(args.model)
-    gate = SpectralDomain(model)
     cache = index_local_cache(args.cache)
     benchmark = pd.read_csv(args.benchmark, dtype={"gaia_source_id": str})
     if args.screen_calibration:
@@ -75,13 +74,10 @@ def main():
         path = cache[row.obsid]
         spectrum = SpectrumReader.read(path)
         flux, weight = normalize_spectrum(spectrum, model.wave)
-        fitted = grid.fit(model.wave, flux, weight)
-        low_gravity = grid.suggests_low_gravity(model.wave, flux, weight)
-        decision = gate.assess(flux, weight, snrg_value(spectrum.header)).status
-        if low_gravity or decision == "out of domain":
-            _, route = route_lamost(model, [path], grid)[0]
-        else:
-            route = "AstroSLAM" if decision == "in domain" else decision
+        visit = prepare_visit(grid, spectrum, model.wave)
+        fitted = visit.fit(model.wave, flux, weight, options=JOINT_OPTIONS)
+        low_gravity = visit.suggests_low_gravity(model.wave, flux, weight)
+        route = joint_flag(fitted, snrg_value(spectrum.header))
         results.append({
             "obsid": row.obsid,
             "reference_teff_K": row.teff_K,

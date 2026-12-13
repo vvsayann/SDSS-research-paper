@@ -1,8 +1,6 @@
 """Train SLAM on the local labeled LAMOST sample and estimate stellar labels."""
 
 import argparse
-from contextlib import redirect_stdout
-from io import StringIO
 from pathlib import Path
 
 import numpy as np
@@ -13,8 +11,8 @@ from sklearn.model_selection import GroupShuffleSplit, train_test_split
 from label_calibration import PROVENANCE, apply_calibration
 from slam.slam import Slam
 from spectral_domain import MIN_LOGG, MIN_SNRG, SPLIT_TEMPERATURE_K, SpectralDomain, snrg_value
-from spectrum_reader import SpectrumReader
-from tlusty_grid import OpticalGrid
+from spectrum_reader import C_KMS, SpectrumReader
+from tlusty_grid import FitOptions, OpticalGrid, RV_GRID
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -33,8 +31,12 @@ def normalize_spectrum(spectrum, wave):
     flux, ivar = spectrum.flux, spectrum.inverse_variance
     rest_wave = spectrum.rest_wavelength()
     good = spectrum.good_pixels
+    return normalize_pixels(rest_wave, flux, ivar, good, wave, spectrum.path)
+
+
+def normalize_pixels(rest_wave, flux, ivar, good, wave, path):
     if np.count_nonzero(good) < 2:
-        raise ValueError(f"{spectrum.path}: too few usable input pixels")
+        raise ValueError(f"{path}: too few usable input pixels")
 
     # Fill gaps for continuum estimation and give those pixels zero weight.
     resampled = np.interp(wave, rest_wave[good], flux[good])
@@ -43,10 +45,28 @@ def normalize_spectrum(spectrum, wave):
     continuum = median_filter(resampled, size=101, mode="nearest")
     valid &= np.isfinite(continuum) & (continuum > 0)
     if np.count_nonzero(valid) < wave.size // 2:
-        raise ValueError(f"{spectrum.path}: fewer than half the model pixels are usable")
+        raise ValueError(f"{path}: fewer than half the model pixels are usable")
 
     normalized = np.divide(resampled, continuum, out=np.ones_like(wave), where=valid)
     return normalized, np.where(valid, weight * continuum**2, 0.0)
+
+
+def matched_templates(grid, spectrum, wave, rv):
+    """Shift before detector sampling, then apply the visit's gaps and continuum filter."""
+    rest = spectrum.rest_wavelength()
+    beta = rv / C_KMS
+    query = rest / np.sqrt((1 + beta) / (1 - beta))
+    good = spectrum.good_pixels
+    ivar = spectrum.inverse_variance
+    values = np.empty((len(grid.templates), len(wave)))
+    for index, template in enumerate(grid.templates):
+        signal = np.interp(query, grid.wave, template)
+        values[index], _ = normalize_pixels(rest, signal, ivar, good, wave, spectrum.path)
+    return values
+
+
+def prepare_visit(grid, spectrum, wave):
+    return grid.for_visit(wave, lambda rv: matched_templates(grid, spectrum, wave, rv))
 
 
 def fit_labels(model, flux, ivar):
@@ -62,7 +82,47 @@ def estimate_labels(model, flux, ivar):
     return estimated
 
 
+JOINT_OPTIONS = FitOptions(local_continuum=True)
+JOINT_WAVE = np.arange(3900.0, 6801.0, 2.0)
+JOINT_CHI2_LIMIT = 41.319287297429234
+
+
+def joint_flag(fit, snrg):
+    """Frozen primary flag, in precedence order, for a completed joint fit."""
+    group = "B" if fit.teff_K < SPLIT_TEMPERATURE_K else "O"
+    if not np.isfinite(snrg) or snrg < MIN_SNRG[group]:
+        return "low or missing S/N"
+    if abs(fit.residual_rv_kms) >= RV_GRID[-1]:
+        return "velocity boundary"
+    if fit.at_boundary:
+        return "atmosphere boundary"
+    if not np.isfinite(fit.reduced_chi2) or fit.reduced_chi2 > JOINT_CHI2_LIMIT:
+        return "residual limit"
+    return "accepted"
+
+
+def joint_prediction(path, grid):
+    if grid is None:
+        return None, "TLUSTY grid unavailable"
+    try:
+        spectrum = SpectrumReader.read(path)
+        flux, weights = normalize_spectrum(spectrum, JOINT_WAVE)
+        visit = prepare_visit(grid, spectrum, JOINT_WAVE)
+        fit = visit.fit(JOINT_WAVE, flux, weights, options=JOINT_OPTIONS)
+    except (ValueError, OSError) as error:
+        return None, f"joint fit unavailable: {error}"
+    flag = joint_flag(fit, snrg_value(spectrum.header))
+    if flag != "accepted":
+        return None, flag
+    return (fit.teff_K, fit.logg), f"matched joint TLUSTY/SYNSPEC, reduced chi2 = {fit.reduced_chi2:.2f}"
+
+
 def route_lamost(model, paths, grid=None):
+    """Experimental joint route. The model argument is retained for caller compatibility."""
+    return [joint_prediction(path, grid) for path in paths]
+
+
+def historical_route(model, paths, grid=None, *, match_templates=True):
     """Return labels and routing status in input order."""
     gate = SpectralDomain(model)
     results = []
@@ -80,7 +140,10 @@ def route_lamost(model, paths, grid=None):
             results.append((None, str(error)))
             continue
         decision = gate.assess(flux, weight, snrg)
-        low_gravity = grid is not None and grid.suggests_low_gravity(model.wave, flux, weight)
+        visit = grid
+        if grid is not None and match_templates:
+            visit = prepare_visit(grid, spectrum, model.wave)
+        low_gravity = visit is not None and visit.suggests_low_gravity(model.wave, flux, weight)
         if decision.status == "in domain" and not low_gravity and not low_snrg:
             fast_indices.append(len(results))
             fast_fluxes.append(flux)
@@ -88,7 +151,7 @@ def route_lamost(model, paths, grid=None):
             results.append((None, "nonfinite AstroSLAM fit"))
         elif grid is not None and (low_gravity or (decision.status == "out of domain" and not low_snrg)):
             try:
-                physical = grid.fit(model.wave, flux, weight)
+                physical = visit.fit(model.wave, flux, weight)
             except ValueError as error:
                 results.append((None, f"grid fit unavailable: {error}"))
                 continue
@@ -101,7 +164,7 @@ def route_lamost(model, paths, grid=None):
             elif physical.teff_K < SPLIT_TEMPERATURE_K and snrg < MIN_SNRG["B"]:
                 results.append((None, "g-band S/N below the B-star limit for the physical fit"))
             else:
-                quality_failure = grid.quality_failure(physical, model.wave, flux, weight)
+                quality_failure = visit.quality_failure(physical, model.wave, flux, weight)
                 if quality_failure:
                     results.append((None, quality_failure))
                 else:
@@ -202,19 +265,16 @@ def main():
     parser.add_argument("--predict", type=Path, nargs="+", metavar="FITS",
                         help="load the model and estimate labels for these LAMOST FITS files")
     parser.add_argument("--grid", type=Path,
-                        help="override the fallback at data/optical_tlusty.npz")
+                        help="matched joint grid (default data/optical_tlusty.npz)")
     parser.add_argument("--calibration-overlap", type=Path,
                         help="opt in to the experimental HotPayne-to-Guo correction using this overlap CSV")
     args = parser.parse_args()
 
     try:
         if args.predict:
-            model = Slam.load_dump(args.model)
             default_grid = PROJECT_ROOT / "data" / "optical_tlusty.npz"
             grid = OpticalGrid.load(args.grid or default_grid) if args.grid or default_grid.is_file() else None
-            # AstroSLAM prints numerical optimizer diagnostics even in quiet mode.
-            with redirect_stdout(StringIO()):
-                predictions = route_lamost(model, args.predict, grid)
+            predictions = route_lamost(None, args.predict, grid)
             for path, (prediction, method) in zip(args.predict, predictions, strict=True):
                 if prediction is None:
                     print(f"{path.name}: unreliable ({method})")

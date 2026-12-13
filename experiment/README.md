@@ -19,29 +19,27 @@ py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r .\requirements.txt
 ```
 
-## Predict with the combined O/B model
+## Predict with the experimental matched joint fit
 
 From this folder in PowerShell, pass your LAMOST FITS path.
 
 ```powershell
-.\.venv\Scripts\python.exe .\train_b_stars.py --predict .\data\OB_Spectra\lamost-101206068.fits
+.\.venv\Scripts\python.exe .\train_b_stars.py --predict .\data\OB_Spectra\lamost-101206068.fits `
+    --grid "$env:LOCALAPPDATA/TLUSTY-grids/gravity-release-r1800.npz"
 ```
 
-The input gate measures the distance to the three nearest training spectra in
-whitened PCA space. It uses continuum-normalized Balmer and helium profiles and
-the 95th percentile of training leave-one-out distances. The nearest training
-spectra assign the S/N class. The FITS g-band S/N floors are 198.01 for B stars
-and 127.64 for O stars.
+This branch estimates both labels from one joint TLUSTY/SYNSPEC fit to the
+Balmer and helium windows. The physical fit profiles rotation and residual
+velocity. The fitted temperature selects the S/N floor. Missing grids,
+unusable spectra and rejected fits return `unreliable`. The prediction
+command operates independently of the AstroSLAM model. See the
+[frozen policy and stress results](validation/joint_stress.md).
 
-In-domain spectra go to AstroSLAM by default. With an optional TLUSTY/SYNSPEC
-grid at `data/optical_tlusty.npz` or supplied with `--grid`, the code screens
-He I, He II, and the wings of Hδ, Hγ, and Hβ for low gravity. Spectra that
-trigger the screen go to the physical fitter regardless of the input gate.
-The fitter also receives out-of-domain spectra that meet the g-band S/N floor.
-It profiles Teff, log g, rotation and residual velocity using the full line
-windows. Out-of-domain spectra without a grid and physical fits at a
-temperature, gravity, or velocity boundary return `unreliable`. A low-gravity
-screen followed by a physical gravity above the cutoff also returns `unreliable`.
+For prediction, each velocity-shifted template is sampled on the input visit's
+rest wavelengths and processed with the same mask, interpolation and continuum
+filter as the input. The grid caches these profiles for the current visit.
+The [synthetic comparison](validation/gravity_comparison.md) covers the original
+and matched processing for helium-first, Balmer-only and joint fits.
 
 Compile a full optical grid with `tlusty_grid.py --manifest grid.csv --output
 data/optical_tlusty.npz`. The manifest columns are `teff_K,logg,file,medium,source`.

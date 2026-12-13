@@ -2,6 +2,7 @@
 
 import argparse
 from dataclasses import dataclass
+from copy import copy
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,7 @@ from spectral_domain import BALMER_BLUE, MIN_LOGG, TEMPERATURE_GAP_K
 
 
 GRID_WAVE = np.arange(3880.0, 6820.1, 0.5)
+RV_GRID = np.arange(-200.0, 201.0, 25.0)
 
 
 def vacuum_wavelength(air):
@@ -105,7 +107,7 @@ def continuum_scale(values, blue, red, fraction):
     return left * (1 - fraction) + right * fraction
 
 
-def helium_temperature(wave, templates, teff, flux, weights):
+def helium_scores(wave, templates, flux, weights):
     # He II 4686 is wind-sensitive. Use He I 4471 and 4922, and He II 4542 and 5411.
     windows = [(abs(wave[:, None] - centers) <= 5).any(axis=1) & (weights > 0)
                for centers in (HE_I[[2, 4]], HE_II[[1, 3]])]
@@ -117,11 +119,17 @@ def helium_temperature(wave, templates, teff, flux, weights):
         raise ValueError("He I is too weak for the helium temperature diagnostic.")
     model_neutral, model_ionized = [np.mean(1.0 - templates[:, window], axis=1) for window in windows]
     valid = model_neutral > 0
-    score = np.full(len(teff), np.inf)
+    score = np.full(len(templates), np.inf)
     ratio = model_ionized[valid] / model_neutral[valid]
+    # Profile out the unknown common depth scale for two independent means.
     score[valid] = (ionized - ratio * neutral) ** 2 / (ionized_var + ratio**2 * neutral_var)
     if not np.isfinite(score).any():
         raise ValueError("The grid has no usable helium ratios.")
+    return score
+
+
+def helium_temperature(wave, templates, teff, flux, weights):
+    score = helium_scores(wave, templates, flux, weights)
     # Profile over the nuisance dimensions before selecting a single temperature.
     temperatures = np.unique(teff)
     profile = [np.min(score[teff == value]) for value in temperatures]
@@ -129,6 +137,26 @@ def helium_temperature(wave, templates, teff, flux, weights):
 
 
 class OpticalGrid:
+    def for_visit(self, wave, prepare):
+        """Keep the unshifted grid immutable and reuse each processed RV for this visit."""
+        visit = copy(self)
+        visit.visit_wave = wave
+        visit.prepare = prepare
+        visit.processed = {}
+        return visit
+
+    def profiles(self, wave, pixels, rv, candidate):
+        if hasattr(self, "processed"):
+            if not np.array_equal(wave, self.visit_wave):
+                raise ValueError("Visit and fitting wavelengths differ.")
+            if rv not in self.processed:
+                self.processed[rv] = self.prepare(rv)
+            return self.processed[rv][np.ix_(candidate, pixels)]
+        beta = rv / C_KMS
+        shift = np.sqrt((1 + beta) / (1 - beta))
+        templates = self.templates if len(candidate) == len(self.teff) else self.templates[candidate]
+        return interpolate_templates(self.wave, templates, wave[pixels] / shift)
+
     def __init__(self, wave, templates, teff, logg, vsini, low_gravity_screen=None, *,
                  fit_options=FitOptions(), max_reduced_chi2=None):
         if (wave.ndim != 1 or len(wave) < 3 or templates.shape != (len(teff), len(wave))
@@ -196,28 +224,30 @@ class OpticalGrid:
             return "helium-first and joint profile gravities disagree"
         return None
 
-    def fit(self, wave, flux, weights, *, balmer_wings_only=False, options=None):
+    def fit(self, wave, flux, weights, *, balmer_wings_only=False, options=None, balmer_only=False):
         if options is None:
             options = self.fit_options
         good = (weights > 0) & np.isfinite(weights) & np.isfinite(flux)
         balmer_distance = abs(wave[:, None] - BALMER_BLUE)
         balmer = balmer_distance <= 45
-        if balmer_wings_only or options.mask_cores or options.helium_temperature:
+        if balmer_only or balmer_wings_only or options.mask_cores or options.helium_temperature:
             # Exclude the cores, which can be distorted by winds or emission.
             balmer &= balmer_distance >= 8
         he1 = abs(wave[:, None] - HE_I) <= 9
         he2 = abs(wave[:, None] - HE_II) <= 9
         if (np.count_nonzero((balmer & good[:, None]).sum(axis=0) >= 22) < 2
-                or not ((he1 & good[:, None]).sum(axis=0) >= 5).any()
-                or not ((he2 & good[:, None]).sum(axis=0) >= 5).any()):
+                or (not balmer_only and (not ((he1 & good[:, None]).sum(axis=0) >= 5).any()
+                                         or not ((he2 & good[:, None]).sum(axis=0) >= 5).any()))):
             raise ValueError("Insufficient usable Balmer, He I, or He II diagnostic pixels.")
         use = good & (balmer.any(axis=1) | he1.any(axis=1) | he2.any(axis=1))
         candidate = np.flatnonzero(np.ones(len(self.vsini), dtype=bool) if options.rotation else self.vsini == 0)
         if not len(candidate):
             raise ValueError("The grid has no zero-rotation templates.")
-        if options.helium_temperature:
+        if balmer_only:
+            use = good & balmer.any(axis=1)
+        elif options.helium_temperature:
             helium = he1.any(axis=1) | he2.any(axis=1)
-            values = interpolate_templates(self.wave, self.templates[candidate], wave[helium])
+            values = self.profiles(wave, helium, 0.0, candidate)
             temperature = helium_temperature(wave[helium], values, self.teff[candidate], flux[helium], weights[helium])
             candidate = candidate[self.teff[candidate] == temperature]
             use = good & balmer.any(axis=1)
@@ -240,16 +270,12 @@ class OpticalGrid:
                     raise ValueError("Nonpositive local Balmer continuum.")
                 observed[line] /= scale
                 ivar[line] *= scale**2
-                local.append((line, np.r_[wave[blue], wave[red]], split, fraction))
-        templates = self.templates[candidate]
-        rv_grid = np.arange(-200.0, 201.0, 25.0)
+                local.append((line, blue | red, split, fraction))
         best = np.inf, 0, 0.0
-        for rv in rv_grid:
-            beta = rv / C_KMS
-            shift = np.sqrt((1 + beta) / (1 - beta))
-            values = interpolate_templates(self.wave, templates, target / shift)
+        for rv in RV_GRID:
+            values = self.profiles(wave, use, rv, candidate)
             for line, anchors, split, fraction in local:
-                anchor_values = interpolate_templates(self.wave, templates, anchors / shift)
+                anchor_values = self.profiles(wave, anchors, rv, candidate)
                 values[:, line] /= continuum_scale(anchor_values, slice(0, split), slice(split, None), fraction)
             chi2 = (values - observed)**2 @ ivar
             index = int(chi2.argmin())
@@ -262,7 +288,7 @@ class OpticalGrid:
         gravity_slice = self.logg[np.isclose(self.teff, teff)]
         boundary = (teff in (temperature_slice.min(), temperature_slice.max())
                     or logg in (gravity_slice.min(), gravity_slice.max())
-                    or abs(rv) == rv_grid[-1])
+                    or abs(rv) == RV_GRID[-1])
         return GridFit(teff, logg, self.vsini[index], rv, loss / (len(target) - 4), boundary)
 
 

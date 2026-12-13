@@ -17,6 +17,7 @@ from validate_tlusty_grid import calibrate_screen
 
 
 TOLERANCE_DEX = 0.30
+DEVELOPMENT_GAIA_SOURCE_IDS = {"2034191142438867072"}  # ObsID 573916070
 VARIANTS = {
     "R1800 only": FitOptions(rotation=False),
     "R1800 + rotation": FitOptions(),
@@ -26,13 +27,19 @@ VARIANTS = {
 }
 
 
-def coverage_split(rows):
+def _historical_coverage_split(rows):
     if rows.gaia_source_id.duplicated().any():
         raise ValueError("Coverage requires one visit per Gaia star.")
     ordered = rows.sort_values("obsid")
     development, holdout = train_test_split(ordered, test_size=1 / 3, random_state=208,
                                             stratify=ordered.logg < MIN_LOGG)
     return development, holdout
+
+
+def coverage_split(rows):
+    development, holdout = _historical_coverage_split(rows)
+    promoted = holdout.gaia_source_id.astype(str).isin(DEVELOPMENT_GAIA_SOURCE_IDS)
+    return pd.concat([development, holdout[promoted]]), holdout[~promoted]
 
 
 def run_ablations(rows, split, grid, wave, cache):

@@ -1,0 +1,9 @@
+subset,flag,rejected,within_0.30
+RV,velocity boundary,96,96
+combined,atmosphere boundary,74,73
+combined,residual limit,208,195
+continuum,atmosphere boundary,45,42
+continuum,residual limit,123,108
+grid,atmosphere boundary,1008,1008
+off-grid,atmosphere boundary,615,615
+rotation,atmosphere boundary,5,5
